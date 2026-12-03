@@ -1,55 +1,75 @@
-# TiamaT – Toolkit for Integrated Annotation and Machine-learning Assisted Training
+<p align="center">
+  <img src="docs/assets/Dingir.png" alt="TiamaT logo" width="100"/>
+</p>
 
-![Python](https://img.shields.io/badge/Python-3.10–3.13-blue)
-![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-green)
+<h1 align="center">TiamaT</h1>
 
-**TiamaT** is a complete, modular pipeline that transforms raw, unstructured images into fully annotated, machine learning–ready datasets.
+<p align="center">
+  <strong>Toolkit for Integrated Annotation and Machine-learning Assisted Training</strong>
+</p>
 
-Rather than evaluating a model on a fixed test corpus, TiamaT integrates manual correction of predictions into a continuous cycle of training and evaluation. This approach keeps human expertise at the heart of computational processing — which is especially suited to heritage corpora, for which there is no ideal ground truth defined in advance.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11–3.13-blue" alt="Python 3.11–3.13"/>
+  <a href="https://github.com/TiamaT-app/TiamaT_app/actions/workflows/tests.yml"><img src="https://github.com/TiamaT-app/TiamaT_app/actions/workflows/tests.yml/badge.svg" alt="Tests"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License: Apache 2.0"/></a>
+</p>
 
-Originally built for historical document analysis, TiamaT fits any project where annotations are built incrementally or interactively.
-
-> The name is a nod to [**Tiamat**](https://en.wikipedia.org/wiki/Tiamat), the Mesopotamian goddess of the ocean and chaos — an appropriate symbol for turning raw data into structured knowledge.
-
-**→ Full documentation and installation guide: [tiamat-app.github.io](https://tiamat-app.github.io)**
-
-## ⚠️ Design note
-
-TiamaT is fully functional and ready to use. A design overhaul (CSS, layout, responsive) 
-is currently in progress. If you encounter display issues, they will be addressed in an upcoming release.
+<p align="center">
+  <a href="https://tiamat-app.github.io"><strong>Website & documentation</strong></a>
+</p>
 
 ---
 
-## Table of Contents
+**TiamaT** is a local web application that turns raw, unannotated image collections into annotated, machine learning–ready datasets, and trains object-detection models on them — without writing a line of code.
 
-- [Workflow Overview](#workflow-overview)
+Rather than evaluating a model against a fixed test set, TiamaT builds the manual correction of predictions into a continuous cycle of training and evaluation. Human expertise stays at the heart of the process, which makes it especially suited to heritage corpora, for which no ideal ground truth exists in advance.
+
+TiamaT was originally built for the analysis of historical documents (medieval manuscripts, museum collections, iconography), but it fits any project where annotations are built incrementally.
+
+> The name is a nod to [Tiamat](https://en.wikipedia.org/wiki/Tiamat), the Mesopotamian goddess of the primordial ocean and chaos — a fitting symbol for turning raw data into structured knowledge.
+
+> [!NOTE]
+> The interface is currently available in **French only**. An English version is planned for a future release.
+
+## Table of contents
+
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
 - [Installation](#installation)
-- [License & Attribution](#license--attribution)
+- [Launching TiamaT](#launching-tiamat)
+- [First run: connecting Label Studio](#first-run-connecting-label-studio)
+- [Configuration](#configuration)
+- [Running the tests](#running-the-tests)
+- [Contributing](#contributing)
+- [License & attribution](#license--attribution)
 
 ---
 
-## Workflow Overview
+## How it works
 
-TiamaT follows a structured, iterative cycle. Each pass through the pipeline refines the model using your corrections as new ground truth. The process repeats until results meet your research criteria. You can also download annotated images, structured datasets, and performance metrics for publication or further analysis.
+TiamaT guides you through an iterative cycle. Each pass uses your corrections as new ground truth to refine the model, until its results meet your research criteria. At any point you can download annotated images, datasets and performance metrics for publication or further analysis.
 
-| Step | Description | Tool |
-|------|-------------|------|
-| **01 Import your corpus** | Load your image collection — manuscripts, photographs, museum records — into TiamaT via the interface. | |
-| **02 Annotate a sample** | Draw bounding boxes around the visual elements you want to detect: miniatures, iconographic motifs, decorative elements… | Label Studio |
-| **03 Evaluate your dataset** | Before training, TiamaT provides a quality overview of your annotations: class distribution, ratio of annotated vs. unannotated images, and potential imbalances to address. | |
-| **04 Train the model** | Configure key parameters — epochs, batch size, image size — and optionally fine-tune advanced settings. Start from scratch or build on an existing model, including one previously trained within TiamaT. | YOLO |
-| **05 Run inference** | Apply the trained model to new, unannotated images. TiamaT generates predictions automatically for each one. | YOLO |
-| **06 Review & correct** | Examine predictions in the annotation interface, correct errors, and validate results. | Label Studio |
-| **07 Evaluate the model** | Based on predictions and corrected annotations, TiamaT generates performance metrics — precision, recall, F1 score, and confusion matrix. | |
-| **08 Iterate** | Corrected annotations are added to the training set. Repeat the cycle until the model's performance meets your research criteria. | |
+| Step | What you do | Powered by |
+|------|-------------|------------|
+| **1. Import your corpus** | Load your images (manuscripts, photographs, museum records…) through the interface. | |
+| **2. Annotate a sample** | Draw bounding boxes around the visual elements you want to detect: miniatures, iconographic motifs, decorations… | [Label Studio](https://labelstud.io/) |
+| **3. Check your dataset** | Before training, review the class distribution, the share of annotated images and any imbalance to address. | |
+| **4. Train a model** | Set the key parameters (epochs, batch size, image size) and start from scratch or from an existing model, including one trained earlier in TiamaT. | [YOLO (Ultralytics)](https://docs.ultralytics.com/) |
+| **5. Run inference** | Apply the model to new, unannotated images; TiamaT generates predictions for each one. | YOLO |
+| **6. Review & correct** | Inspect the predictions in Label Studio, fix the errors and validate the results. | Label Studio |
+| **7. Evaluate the model** | From the predictions and your corrections, TiamaT computes precision, recall, F1 score and a confusion matrix. | |
+| **8. Iterate** | Corrected annotations join the training set. Repeat the cycle as many times as needed. | |
+
+Everything runs on your own machine: your images never leave your computer.
 
 ---
 
-## Installation
+## Requirements
 
-> **Python 3.11–3.13 required.** Python 3.14 is not yet supported due to a Label Studio compatibility issue.
-
-### 1. Prerequisites
+- **Python 3.11, 3.12 or 3.13.** Python 3.14 is not supported yet (Label Studio incompatibility).
+- **Git**, to clone the repository.
+- A few GB of free disk space for the dependencies, plus space for your images and models.
+- A GPU (NVIDIA with CUDA, or Apple Silicon) is recommended for training but not required: TiamaT also runs on CPU, more slowly.
 
 Check your Python version:
 
@@ -57,76 +77,128 @@ Check your Python version:
 python3 --version
 ```
 
-macOS users: if Python is not installed, we recommend using [Homebrew](https://brew.sh) — `brew install python3`.
+**macOS users:** if Python is not installed, we recommend using [Homebrew](https://brew.sh):
 
-### 2. Clone the repository
+```bash
+brew install python@3.13
+```
 
-**HTTPS:**
+On Windows, install Python from [python.org](https://www.python.org/downloads/) and tick *Add Python to PATH*; the commands below may then use `python` or `py` instead of `python3`.
+
+---
+
+## Installation
+
+### 1. Clone the repository
+
 ```bash
 git clone https://github.com/TiamaT-app/TiamaT_app.git
 cd TiamaT_app
 ```
 
-**SSH:**
-```bash
-git clone git@github.com:TiamaT-app/TiamaT_app.git
-cd TiamaT_app
-```
+(or with SSH: `git clone git@github.com:TiamaT-app/TiamaT_app.git`)
 
-### 3. Install dependencies
+### 2. Create and activate a virtual environment
 
-**macOS / Linux:**
+**macOS / Linux**
 ```bash
 python3 -m venv env
 source env/bin/activate
-pip install -r requirements.txt
 ```
 
-**Windows:**
+**Windows**
 ```bash
-python3 -m venv env
+python -m venv env
 env\Scripts\activate
+```
+
+### 3. Install PyTorch
+
+PyTorch is **not** listed in `requirements.txt`, because the right build depends on your hardware (CUDA GPU, Apple Silicon or CPU only). Go to [pytorch.org/get-started/locally](https://pytorch.org/get-started/locally/), select your configuration and run the command it gives you, inside the activated environment.
+
+Versions tested with TiamaT: `torch==2.12.1`, `torchvision==0.27.1`.
+
+### 4. Install TiamaT's dependencies
+
+```bash
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-#### PyTorch installation
+This also installs Label Studio, which TiamaT launches for you.
 
-PyTorch must be installed separately depending on your hardware.
-Visit https://pytorch.org/get-started/locally/ and select your configuration
-to get the appropriate installation command.
+---
 
-Versions tested with TiamaT: `torch==2.12.1`, `torchvision==0.27.1`
+## Launching TiamaT
 
+With the virtual environment activated, from the repository folder:
 
-### 4. Launch the application
-
-**macOS / Linux:**
+**macOS / Linux**
 ```bash
 source env/bin/activate
 python3 run.py
 ```
 
-**Windows:**
+**Windows**
 ```bash
 env\Scripts\activate
-python3 run.py
+python run.py
 ```
 
-TiamaT will open in your browser at `http://127.0.0.1:5001`
+Then open **<http://127.0.0.1:5001>** in your browser.
+
+To stop TiamaT, press `Ctrl+C` in the terminal.
 
 ---
 
-## 🌐 Language
+## First run: connecting Label Studio
 
-The interface is currently available in French only. 
-An English version is planned for a future release.
+TiamaT relies on [Label Studio](https://labelstud.io/) for annotation and correction. It starts Label Studio in the background (at <http://localhost:8080> by default) the first time you reach the annotation step. You then need to link the two once:
+
+1. Open Label Studio in your browser and create an account (it stays local to your machine).
+2. In Label Studio, open your account settings and copy your **personal access token**.
+3. Paste the token into the form TiamaT displays.
+
+TiamaT then creates and configures the Label Studio projects for you.
 
 ---
 
-## License & Attribution
+## Configuration
 
-Any use, even partial, of the content in this repository must be accompanied by proper citation.
+On first launch, TiamaT creates a `.env` file at the root of the repository with a randomly generated `SECRET_KEY`. You can add the following optional settings to it:
 
-**Made with ❤️ by [Marion Charpier](https://github.com/Chaouabti/) & [Fantin Le Ber](https://github.com/fant1-LB/)**  
-© 2023–2026 • Project **TiamaT** — Developed within the TORNE-H project, ENC-PSL  
-Licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `LABEL_STUDIO_PORT` | `8080` | Port used by Label Studio. |
+
+Your projects (images, annotations, trained models) are stored in the `projects/` folder, which is excluded from Git.
+
+---
+
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The test suite also runs automatically on GitHub Actions (Python 3.11 and 3.13) for every push and pull request.
+
+---
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+
+Looking for the command-line scripts and Jupyter notebooks instead of the application? They live in a separate repository: [Chaouabti/Tiamat](https://github.com/Chaouabti/Tiamat).
+
+---
+
+## License & attribution
+
+Any use, even partial, of the content of this repository must be accompanied by proper citation.
+
+**Made with ❤️ by [Marion Charpier](https://github.com/Chaouabti/), [Fantin Le Ber](https://github.com/fant1-LB/) & [Eva Riviere](https://github.com/evaaaaaaa894)**
+© 2023–2026 • Project **TiamaT** — developed within the TORNE-H project, École nationale des chartes – PSL
+
+Licensed under the [Apache License 2.0](LICENSE).
