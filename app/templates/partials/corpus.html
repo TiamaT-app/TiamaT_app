@@ -20,7 +20,12 @@
         {% endif %}
       </div>
     </div>
-    {% include "partials/upload.html" %}
+    <div class="envoi-colonne">
+      {% include "partials/upload.html" %}
+      {% if a_des_images %}
+      <a class="lien-gestion" href="{{ url_for('project.gestion_images') }}">Voir toutes les images et en retirer</a>
+      {% endif %}
+    </div>
   </div>
 </div>
 
@@ -40,14 +45,7 @@
     {% endif %}
   </div>
   {% if a_des_images %}
-  <div class="galerie" tabindex="0" role="region" aria-label="Aperçu des images du corpus">
-    {% for chemin in liste_images %}
-    <figure>
-      <img src="{{ url_for('files.serve_image', filename=chemin) }}" alt="{{ liste_noms[loop.index0] }}" loading="lazy">
-      <figcaption title="{{ liste_noms[loop.index0] }}">{{ liste_noms[loop.index0] }}</figcaption>
-    </figure>
-    {% endfor %}
-  </div>
+  {{ ui.galerie(project_name, liste_noms, "Aperçu des images du corpus") }}
   {% else %}
   <p class="vide">Ce projet ne contient pas encore d'images. Ajoutez-en pour commencer.</p>
   {% endif %}

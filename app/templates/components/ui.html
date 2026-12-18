@@ -69,3 +69,34 @@
   <div class="parametre__champ">{{ caller() }}</div>
 </div>
 {% endmacro %}
+
+{# Galerie de vignettes des images du corpus (vérité terrain), commune à la page Corpus et à la
+   page de gestion des images. Les vignettes sont des JPEG légers créés à la première demande :
+   les TIFF s'affichent aussi, et loading="lazy" ne charge que celles visibles à l'écran.
+   noms        : noms des images du dossier ground_truth_images du projet
+   libelle     : nom de la zone pour les lecteurs d'écran
+   disposition : 'bande' (une ligne qui défile, page Corpus) ou 'grille' (toutes les images)
+   formulaire  : id d'un formulaire. Ajoute sur chaque vignette une croix qui sélectionne l'image :
+                 les images sélectionnées sont envoyées par ce formulaire (champ « images »).
+   annotees    : noms des images déjà annotées, signalées sur la vignette #}
+{% macro galerie(project_name, noms, libelle, disposition='bande', formulaire=none, annotees=none) %}
+<div class="galerie galerie--{{ disposition }}"{% if disposition == 'bande' %} tabindex="0"{% endif %} role="region" aria-label="{{ libelle }}">
+  {% for nom in noms %}
+  {% set annotee = annotees is not none and nom in annotees %}
+  <figure class="vignette"{% if annotee %} data-annotee{% endif %}>
+    <div class="vignette__cadre">
+      <img src="{{ url_for('files.vignette', project_name=project_name, image_name=nom) }}" alt="{{ nom }}" loading="lazy" decoding="async">
+      {% if annotee %}<span class="vignette__pastille">Annotée</span>{% endif %}
+      {% if formulaire %}
+      <input class="vignette__case sr-seulement" type="checkbox" id="image-{{ loop.index }}" name="images" value="{{ nom }}" form="{{ formulaire }}">
+      <label class="vignette__croix" for="image-{{ loop.index }}" title="Sélectionner pour retirer">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        <span class="sr-seulement">Sélectionner {{ nom }} pour la retirer</span>
+      </label>
+      {% endif %}
+    </div>
+    <figcaption title="{{ nom }}">{{ nom }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>
+{% endmacro %}

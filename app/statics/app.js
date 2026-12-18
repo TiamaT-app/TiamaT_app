@@ -143,3 +143,93 @@
     });
   });
 })();
+
+/* Retrait d'images (page de gestion des images) : la croix d'une vignette coche une case
+   (envoyée par le formulaire data-retrait). Ce script tient le compte, active le bouton
+   « Retirer la sélection », permet de sélectionner une plage avec Maj + clic, et remplit
+   l'avertissement avant l'envoi. */
+(function () {
+  var form = document.querySelector('form[data-retrait]');
+  if (!form) return;
+  var cases = Array.prototype.slice.call(document.querySelectorAll('input[name="images"][form="' + form.id + '"]'));
+  var compte = form.querySelector('[data-compte]');
+  var ouvrir = form.querySelector('[data-ouvrir-retrait]');
+  var toutEnlever = form.querySelector('[data-tout-deselectionner]');
+  var dialogue = form.querySelector('dialog');
+  var derniere = null;
+
+  function cochees() { return cases.filter(function (c) { return c.checked; }); }
+  function pluriel(n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); }
+
+  function majCompte() {
+    var n = cochees().length;
+    compte.textContent = n === 0 ? 'Aucune image sélectionnée' : pluriel(n, 'image') + ' sélectionnée' + (n > 1 ? 's' : '');
+    ouvrir.disabled = n === 0;
+    toutEnlever.hidden = n === 0;
+  }
+
+  cases.forEach(function (c) {
+    c.addEventListener('change', majCompte);
+  });
+
+  /* Maj + clic : sans cela, le navigateur sélectionnerait aussi le texte entre les deux croix. */
+  document.addEventListener('mousedown', function (e) {
+    if (e.shiftKey && e.target.closest('.vignette__croix')) e.preventDefault();
+  });
+
+  /* Maj + clic sur une croix : toute la plage depuis la précédente prend le même état. */
+  document.addEventListener('click', function (e) {
+    var croix = e.target.closest('.vignette__croix');
+    if (!croix) return;
+    var c = document.getElementById(croix.getAttribute('for'));
+    var i = cases.indexOf(c);
+    if (i < 0) return;
+    if (e.shiftKey && derniere !== null && derniere !== i) {
+      e.preventDefault();
+      var etat = !c.checked;
+      var debut = Math.min(derniere, i), fin = Math.max(derniere, i);
+      for (var k = debut; k <= fin; k++) cases[k].checked = etat;
+      majCompte();
+    }
+    derniere = i;
+  });
+
+  toutEnlever.addEventListener('click', function () {
+    cases.forEach(function (c) { c.checked = false; });
+    derniere = null;
+    majCompte();
+  });
+
+  ouvrir.addEventListener('click', function () {
+    var selection = cochees();
+    if (!selection.length) return;
+    var n = selection.length;
+    form.querySelector('[data-titre-retrait]').textContent = 'Retirer ' + (n === 1 ? 'cette image' : 'ces ' + n + ' images') + ' ?';
+
+    var liste = form.querySelector('[data-liste-retrait]');
+    liste.textContent = '';
+    var annotees = 0;
+    selection.forEach(function (c) {
+      var li = document.createElement('li');
+      li.textContent = c.value;
+      li.title = c.value;
+      liste.appendChild(li);
+      if (c.closest('.vignette').hasAttribute('data-annotee')) annotees++;
+    });
+
+    var alerte = form.querySelector('[data-alerte-annotees]');
+    alerte.hidden = annotees === 0;
+    alerte.textContent = annotees === 0 ? '' : (annotees === n
+      ? (n === 1 ? 'Cette image est annotée : son annotation sera perdue.' : 'Ces images sont annotées : leurs annotations seront perdues.')
+      : pluriel(annotees, 'image') + ' sur ' + n + (annotees > 1 ? ' sont annotées' : ' est annotée') + ' : ' + (annotees > 1 ? 'leurs annotations seront perdues.' : 'son annotation sera perdue.'));
+    dialogue.showModal();
+  });
+
+  dialogue.querySelectorAll('[data-fermer]').forEach(function (el) {
+    el.addEventListener('click', function () { dialogue.close(); });
+  });
+
+  /* Retour arrière : le navigateur peut restaurer les cases cochées sans déclencher « change ». */
+  window.addEventListener('pageshow', majCompte);
+  majCompte();
+})();

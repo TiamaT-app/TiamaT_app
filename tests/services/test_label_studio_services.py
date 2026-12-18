@@ -341,3 +341,60 @@ def test_meme_racine_que_launch_ls(espace_projets, monkeypatch):
         monkeypatch.delenv(variable, raising=False)  # remises dans leur état d'origine après le test
     service.configure_label_studio_root()
     assert os.environ["LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT"] == espace_projets.as_posix()
+
+# --- Retrait d'images du corpus : suppression de leurs tâches ---------------------------------------------
+
+def test_retrait_supprime_les_taches_des_images(ls, ls_lance):
+    projet_id = ls._creer_projet("manuscrits").id
+    ls._importer(projet_id, [{"data": {"image": PREFIXE + nom}} for nom in ["f1.jpg", "f%202.jpg", "f3.jpg"]])
+    autre_id = ls._creer_projet("incunables").id
+    ls._importer(autre_id, [{"data": {"image": "/data/local-files/?d=projects/incunables/image_inputs/ground_truth_images/f1.jpg"}}])
+
+    # Le nom de l'image est comparé décodé : « f 2.jpg » désigne bien la tâche « f%202.jpg »
+    assert api.delete_ls_tasks("manuscrits", ["f1.jpg", "f 2.jpg"]) == 2
+
+    assert ls.images(projet_id) == [PREFIXE + "f3.jpg"]
+    assert len(ls.taches[autre_id]) == 1  # autre projet : non touché
+
+
+def test_retrait_sans_projet_label_studio(ls, ls_lance):
+    assert api.delete_ls_tasks("manuscrits", ["f1.jpg"]) == 0
+
+
+def test_retrait_label_studio_non_lance(ls, ls_lance):
+    ls_lance.return_value = False
+    with pytest.raises(RuntimeError, match="pas lancé"):
+        api.delete_ls_tasks("manuscrits", ["f1.jpg"])
+
+
+def test_retrait_differe_applique_au_lancement_suivant(ls, projet):
+    # Premier lancement : les deux images deviennent des tâches
+    image(projet, "f1.jpg")
+    image(projet, "f2.jpg")
+    projet_id, _ = setup(projet)
+    ls._importer(projet_id, [{"data": {"image": PREFIXE + nom}} for nom in ["f1.jpg", "f2.jpg"]])
+
+    # f1.jpg est retirée pendant que Label Studio est fermé
+    (projet["images"] / "f1.jpg").unlink()
+    api.add_pending_task_removals(projet["images"].parents[1], ["f1.jpg"])
+
+    setup(projet)
+
+    assert ls.images(projet_id) == [PREFIXE + "f2.jpg"]
+    assert not (projet["images"].parents[1] / api.PENDING_TASK_REMOVALS).exists()
+
+
+def test_retrait_differe_sans_projet_label_studio(ls, projet):
+    image(projet, "f2.jpg")
+    api.add_pending_task_removals(projet["images"].parents[1], ["f1.jpg"])
+
+    setup(projet)  # création du projet : rien à supprimer, la liste est effacée
+
+    assert not (projet["images"].parents[1] / api.PENDING_TASK_REMOVALS).exists()
+
+
+def test_retraits_differes_cumules(projet):
+    dossier = projet["images"].parents[1]
+    api.add_pending_task_removals(dossier, ["f1.jpg"])
+    api.add_pending_task_removals(dossier, ["f2.jpg", "f1.jpg"])
+    assert json.loads((dossier / api.PENDING_TASK_REMOVALS).read_text()) == ["f1.jpg", "f2.jpg"]
