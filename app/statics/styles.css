@@ -790,6 +790,88 @@ html[data-vue="projets"] .vue-accueil { display: none; }
 .galerie figure { display: grid; flex: none; justify-items: start; gap: 0.5rem; margin: 0; }
 .galerie img { display: block; width: auto; max-width: none; height: clamp(15rem, 34vh, 24rem); border-radius: var(--rayon-s); background: var(--blanc); }
 .galerie figcaption { width: 0; min-width: 100%; overflow: hidden; font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.vignette__cadre { position: relative; }
+
+/* Lien vers la page de gestion des images, sous le cadre « Ajouter des images » */
+.envoi-colonne { display: grid; gap: 0.9rem; }
+.lien-gestion { justify-self: center; font-size: 0.9rem; font-weight: 600; }
+.lien-gestion::after { content: " \2192"; }
+
+/* Gestion des images : toutes les vignettes en grille, une croix par vignette pour la sélectionner */
+.galerie-conteneur { max-width: var(--largeur); margin-inline: auto; padding-inline: var(--gouttiere); }
+.galerie-conteneur .galerie-tete { padding-inline: 0; }
+.galerie--grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 1.25rem 1rem;
+  padding: 0;
+  overflow: visible;
+}
+.galerie--grille figure { justify-items: stretch; min-width: 0; }
+.galerie--grille .vignette__cadre { height: 13rem; border-radius: var(--rayon-s); background: var(--blanc); }
+.galerie--grille img { width: 100%; height: 100%; object-fit: contain; transition: opacity 0.15s, filter 0.15s; }
+.vignette__pastille {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.45rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--ocre);
+  color: var(--noir);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.vignette__croix {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--noir);
+  color: var(--creme);
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.15s;
+}
+.vignette__croix svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.vignette__croix:hover { background: var(--rouge); color: var(--blanc); }
+.vignette__case:focus-visible + .vignette__croix { outline: 3px solid var(--noir); outline-offset: 2px; }
+/* Image sélectionnée : cadre rouge, image estompée, croix rouge */
+.vignette:has(.vignette__case:checked) .vignette__cadre { outline: 3px solid var(--rouge); outline-offset: 3px; }
+.vignette:has(.vignette__case:checked) img { opacity: 0.35; filter: grayscale(1); }
+.vignette:has(.vignette__case:checked) .vignette__croix { background: var(--rouge); color: var(--blanc); transform: scale(1.1); }
+.vignette:has(.vignette__case:checked) figcaption { color: var(--rouge); font-weight: 600; text-decoration: line-through; }
+
+/* Barre de retrait, collée au bas de l'écran pendant le défilement de la grille */
+.barre-retrait {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.5rem;
+  padding: 0.85rem clamp(1rem, 2.5vw, 1.5rem);
+  border-radius: var(--rayon) var(--rayon) 0 0;
+  background: var(--noir);
+  color: var(--creme);
+}
+.barre-retrait__compte { margin: 0; font-weight: 600; }
+.barre-retrait__boutons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.barre-retrait__boutons [hidden] { display: none; }
+.vignette__croix { -webkit-user-select: none; user-select: none; }
+.barre-retrait__boutons .bouton--doux { background: transparent; color: var(--creme); box-shadow: inset 0 0 0 1.5px var(--creme); }
+.barre-retrait__boutons .bouton--doux:hover { background: var(--creme); color: var(--noir); }
+.barre-retrait__boutons .bouton--rouge:hover { background: var(--blanc); color: var(--rouge); }
+.barre-retrait__boutons :focus-visible { outline-color: var(--creme); }
+.barre-retrait__boutons button:disabled { opacity: 0.4; cursor: not-allowed; }
+.barre-retrait__boutons button:disabled:hover { background: var(--btn-fond); color: var(--btn-texte); }
+.dialogue-confirmation .alerte { padding: 0.75rem 1rem; border-radius: var(--rayon-s); background: var(--rouge); color: var(--blanc); font-weight: 600; }
+.dialogue-confirmation .envoi__liste { border: 1px solid var(--sable); }
 .suite h2 { margin-bottom: 1rem; }
 .cartes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
 .cartes--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -872,6 +954,15 @@ html[data-vue="projets"] .vue-accueil { display: none; }
 .instructions ol { margin: 0.75rem 0 0; padding-left: 1.2rem; }
 .instructions li { margin-bottom: 0.4rem; }
 .instructions li:last-child { margin-bottom: 0; }
+
+/* Téléphone : barre de retrait compacte, boutons côte à côte */
+@media (max-width: 560px) {
+  .barre-retrait { gap: 0.5rem; padding-block: 0.7rem; }
+  .barre-retrait__boutons { width: 100%; flex-wrap: nowrap; }
+  .barre-retrait__boutons .bouton { flex: 1; padding: 0.7rem 0.9rem; white-space: nowrap; }
+  .galerie--grille { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.75rem; }
+  .galerie--grille .vignette__cadre { height: 11rem; }
+}
 
 /* Adaptation pour tablette (écrans jusqu'à 900px) */
 @media (max-width: 900px) {

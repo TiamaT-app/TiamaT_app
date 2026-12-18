@@ -6,6 +6,8 @@ Routes de gestion des projets TiamaT.
 - accueil_projet()     : page d'import d'images pour le projet selectionne/cree
                          (route "/accueil_projet"), qui cree aussi l'arborescence
                          de dossiers du projet si elle n'existe pas encore.
+- gestion_images()     : toutes les images de verite terrain du projet courant, pour en retirer
+- retirer_images()     : retrait definitif des images selectionnees (POST uniquement)
 - gestion_modeles()    : liste des modeles du projet courant, avec lien de telechargement
 - suppression_projet() : suppression du projet courant (POST uniquement)
 
@@ -24,6 +26,8 @@ from ..src.models.formulaires import NomDuProjet, ImportImages, ImportModel, Con
 from app.services.config_service import load_current_project, save_config
 from app.services.project_service import list_existing_projects, create_project_structure, delete_project
 from app.services.image_service import get_preview_images
+from app.services.ground_truth_service import (
+    TrainingInProgressError, annotations_by_image, remove_ground_truth_images)
 from app.services.label_studio_api_service import delete_ls_projects
 
 
@@ -101,6 +105,85 @@ def _render_project_page(project_name: str, form: NomDuProjet):
         nbre_images=nbre_images,
         chemin_images=chemin_images,
         chemin_labels=chemin_labels)
+
+
+def _current_project_or_home():
+    """Nom du projet courant, ou None (avec un message) s'il n'y en a pas ou qu'il n'existe plus."""
+    project_name = load_current_project()
+    if project_name not in list_existing_projects():
+        flash("Merci de renseigner un nom de projet ou de choisir un projet existant.")
+        return None
+    return project_name
+
+
+@project_bp.route("/gestion_images")
+def gestion_images():
+    """Toutes les images de vérité terrain du projet courant, triées par nom, avec une croix pour les retirer."""
+    project_name = _current_project_or_home()
+    if project_name is None:
+        return redirect(url_for('project.accueil'))
+
+    project_path = create_project_structure(project_name)
+    _, liste_noms, _ = get_preview_images(project_path / "image_inputs" / "ground_truth_images", limit=None)
+    images = set(liste_noms)
+    annotees = sorted(name for name in annotations_by_image(project_path) if name in images)
+
+    return render_template(
+        "/pages/gestion_images.html",
+        project_name=project_name,
+        liste_noms=liste_noms,
+        annotees=annotees,
+        form=ConfirmationSuppression())
+
+
+def _pluriel(n: int, mot: str) -> str:
+    """1 image, 2 images ; 0 image."""
+    return f"{n} {mot}{'s' if n > 1 else ''}"
+
+
+# POST uniquement, comme la suppression d'un projet : un retrait ne doit jamais se déclencher
+# en visitant simplement l'URL.
+@project_bp.route("/retirer_images", methods=["POST"])
+def retirer_images():
+    form = ConfirmationSuppression()
+    if not form.validate_on_submit():
+        flash("La demande de retrait n'a pas pu être vérifiée, merci de réessayer.")
+        return redirect(url_for('project.gestion_images'))
+
+    project_name = _current_project_or_home()
+    if project_name is None:
+        return redirect(url_for('project.accueil'))
+    # La page a été ouverte sur un autre projet que le projet courant (changé dans un autre onglet)
+    if request.form.get("projet") != project_name:
+        flash("Le projet courant a changé depuis l'ouverture de cette page : aucune image n'a été retirée. "
+              "Vérifiez la sélection, puis recommencez.")
+        return redirect(url_for('project.gestion_images'))
+
+    image_names = request.form.getlist("images")
+    if not image_names:
+        flash("Aucune image sélectionnée.")
+        return redirect(url_for('project.gestion_images'))
+
+    try:
+        report = remove_ground_truth_images(project_name, image_names)
+    except TrainingInProgressError as e:
+        flash(str(e))
+        return redirect(url_for('project.gestion_images'))
+
+    if report.removed:
+        message = f"{_pluriel(len(report.removed), 'image')} retirée{'s' if len(report.removed) > 1 else ''} du projet"
+        if report.annotations:
+            message += f", avec {_pluriel(report.annotations, 'annotation')}"
+        flash(message + ".")
+    if report.ls_tasks is None:
+        print(f"Tâches Label Studio non supprimées, retrait différé : {report.ls_error}")
+        flash("Label Studio n'est pas ouvert : si ces images y ont des tâches, elles seront supprimées "
+              "au prochain lancement de l'annotation.")
+    if report.ignored:
+        flash(f"{_pluriel(len(report.ignored), 'image')} introuvable{'s' if len(report.ignored) > 1 else ''} "
+              f"dans le projet, déjà retirée{'s' if len(report.ignored) > 1 else ''} : {', '.join(report.ignored)}.")
+
+    return redirect(url_for('project.gestion_images'))
 
 
 @project_bp.route("/gestion_modeles", methods=['GET', 'POST'])

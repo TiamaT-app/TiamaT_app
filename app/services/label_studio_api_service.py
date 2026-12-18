@@ -76,6 +76,17 @@ def get_existing_project_id(project_name: str) -> int | None:
     return None
 
 
+def _check_label_studio_available() -> None:
+    """
+    :raises RuntimeError: si le token d'API manque ou si Label Studio n'est pas lancé.
+    """
+    if not _token():
+        raise RuntimeError("le token d'API de Label Studio n'est pas encore enregistré")
+    port = int(LS_URL.rsplit(':', 1)[1])
+    if not is_label_studio_running(port):
+        raise RuntimeError("Label Studio n'est pas lancé")
+
+
 def delete_ls_projects(project_name: str, corrections_only: bool = False) -> list[str]:
     """
     Supprime dans Label Studio les projets d'un projet TiamaT : le projet d'annotation
@@ -92,11 +103,7 @@ def delete_ls_projects(project_name: str, corrections_only: bool = False) -> lis
     :return: les titres des projets supprimés.
     :raises RuntimeError: si Label Studio n'est pas lancé ou si le token d'API manque.
     """
-    if not _token():
-        raise RuntimeError("le token d'API de Label Studio n'est pas encore enregistré")
-    port = int(LS_URL.rsplit(':', 1)[1])
-    if not is_label_studio_running(port):
-        raise RuntimeError("Label Studio n'est pas lancé")
+    _check_label_studio_available()
 
     client = _get_client()
     titles = {f"{project_name}_corrections"}
@@ -108,6 +115,68 @@ def delete_ls_projects(project_name: str, corrections_only: bool = False) -> lis
             client.projects.delete(id=project.id)
             deleted.append(project.title)
     return sorted(deleted)
+
+
+# Images retirées du corpus pendant que Label Studio était fermé : leurs tâches seront supprimées
+# au prochain lancement de Label Studio pour ce projet (setup_label_studio_project).
+PENDING_TASK_REMOVALS = ".taches_label_studio_a_retirer.json"
+
+
+def _image_name(url: str) -> str:
+    """Nom de fichier de l'image d'une tâche : /data/local-files/?d=projects/p/.../f%201.jpg -> f 1.jpg."""
+    return normalize_image_url(url).rsplit("/", 1)[-1]
+
+
+def _delete_tasks_of_images(client: LabelStudio, project_id: int, image_names) -> int:
+    """Supprime les tâches du projet dont l'image porte l'un des noms donnés. Renvoie leur nombre."""
+    names = {unicodedata.normalize("NFC", name) for name in image_names}
+    task_ids = [task.id for task in client.tasks.list(project=project_id)
+                if _image_name((task.data or {}).get("image", "")) in names]
+    for task_id in task_ids:
+        client.tasks.delete(id=task_id)
+    return len(task_ids)
+
+
+def delete_ls_tasks(project_name: str, image_names: list[str]) -> int:
+    """
+    Supprime du projet d'annotation Label Studio ({project_name}) les tâches des images données,
+    avec leurs annotations. Les fichiers d'annotation déjà exportés sur le disque ne sont pas concernés.
+
+    :return: le nombre de tâches supprimées (0 si le projet n'existe pas encore dans Label Studio).
+    :raises RuntimeError: si Label Studio n'est pas lancé ou si le token d'API manque.
+    """
+    _check_label_studio_available()
+    project_id = get_existing_project_id(project_name)
+    if project_id is None:
+        return 0
+    return _delete_tasks_of_images(_get_client(), project_id, image_names)
+
+
+def add_pending_task_removals(project_path: Path, image_names: list[str]) -> None:
+    """Note les images dont les tâches restent à supprimer dans Label Studio."""
+    pending_file = Path(project_path) / PENDING_TASK_REMOVALS
+    pending = set(json.loads(pending_file.read_text(encoding="utf-8"))) if pending_file.is_file() else set()
+    pending.update(image_names)
+    pending_file.write_text(json.dumps(sorted(pending), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _apply_pending_task_removals(client: LabelStudio, project_id: int | None, project_path: Path) -> None:
+    """
+    Supprime les tâches des images retirées pendant que Label Studio était fermé, puis efface la liste.
+    Sans projet Label Studio (project_id None), il n'y a rien à supprimer : la liste est simplement effacée.
+    En cas d'erreur, la liste est gardée pour le lancement suivant, et l'annotation n'est pas bloquée.
+    """
+    pending_file = Path(project_path) / PENDING_TASK_REMOVALS
+    if not pending_file.is_file():
+        return
+    try:
+        if project_id is not None:
+            names = json.loads(pending_file.read_text(encoding="utf-8"))
+            deleted = _delete_tasks_of_images(client, project_id, names)
+            print(f"{deleted} tâche(s) d'images retirées du corpus supprimée(s) dans Label Studio.")
+        pending_file.unlink()
+    except Exception as e:
+        print(f"Tâches des images retirées non supprimées dans Label Studio : {e}")
 
 
 def create_ls_project(project_name: str) -> int:
@@ -269,6 +338,8 @@ def setup_label_studio_project(
         raise RuntimeError("Label Studio n'a pas repondu a temps.")
 
     project_id = get_existing_project_id(project_name)
+    # Images retirées du corpus pendant que Label Studio était fermé
+    _apply_pending_task_removals(_get_client(), project_id, Path(chemin_images).parents[1])
 
     if project_id is None:
         project_id = create_ls_project(project_name)

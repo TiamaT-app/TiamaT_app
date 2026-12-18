@@ -1,0 +1,67 @@
+{% extends "pages/head_foot.html" %}
+{% import "components/ui.html" as ui %}
+{# Toutes les images de vérité terrain du projet, pour en retirer.
+   Variables : project_name, liste_noms (triés par nom), annotees (noms des images annotées), form (jeton CSRF).
+   La croix d'une vignette sélectionne l'image ; « Retirer la sélection » ouvre un avertissement,
+   et seule sa validation envoie le formulaire (POST /retirer_images). #}
+{% set etape_active = 1 %}
+{% set sol_page = 'orange' %}
+{% set bande_page = 'orange' %}
+{% block principal_classe %}{% endblock %}
+{% block titre %}Images du corpus &middot; TiamaT{% endblock %}
+{% block body %}
+{% set nbre = liste_noms|length %}
+{% set nbre_annotees = annotees|length %}
+
+<div class="page corpus-haut">
+  <div class="entete-page">
+    <p class="etiquette">Étape 1 &middot; Corpus</p>
+    <h1>{{ project_name }}</h1>
+    <p class="chapo">Toutes les images du corpus. Cliquez sur la croix d'une image pour la sélectionner, puis retirez la sélection.</p>
+  </div>
+</div>
+
+<section class="bande-galerie" aria-labelledby="titre-galerie">
+  <div class="galerie-conteneur">
+    <div class="galerie-tete">
+      <h2 id="titre-galerie">Images du corpus</h2>
+      {% if nbre %}
+      <p>{{ nbre }} image{{ '' if nbre == 1 else 's' }}{% if nbre_annotees %}, dont {{ nbre_annotees }} annotée{{ '' if nbre_annotees == 1 else 's' }}{% endif %}, par ordre alphabétique</p>
+      {% endif %}
+    </div>
+
+    {% if nbre %}
+    {{ ui.galerie(project_name, liste_noms, "Images du corpus", disposition='grille', formulaire='retrait-images', annotees=annotees) }}
+
+    <form id="retrait-images" class="barre-retrait" method="post" action="{{ url_for('project.retirer_images') }}" data-retrait>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {# Le projet affiché : si le projet courant a changé entre-temps (autre onglet), rien n'est retiré. #}
+      <input type="hidden" name="projet" value="{{ project_name }}">
+      <p class="barre-retrait__compte" data-compte aria-live="polite">Aucune image sélectionnée</p>
+      <div class="barre-retrait__boutons">
+        <button type="button" class="bouton bouton--doux" data-tout-deselectionner hidden>Désélectionner</button>
+        <button type="button" class="bouton bouton--rouge" data-ouvrir-retrait disabled>Retirer la sélection</button>
+      </div>
+
+      <dialog id="dialogue-retrait" class="panneau panneau--creme dialogue-confirmation" aria-labelledby="titre-retrait">
+        <p class="etiquette">Suppression définitive</p>
+        <h2 id="titre-retrait" data-titre-retrait>Retirer ces images ?</h2>
+        <p>Elles seront supprimées du projet, avec leurs annotations, leur tâche dans Label Studio et leurs copies préparées pour l'entraînement. <strong>Cette action est irréversible.</strong></p>
+        <p class="alerte" data-alerte-annotees hidden></p>
+        <ul class="envoi__liste" data-liste-retrait aria-label="Images à retirer"></ul>
+        <div class="actions">
+          <button type="button" class="bouton bouton--doux" data-fermer>Annuler</button>
+          <button type="submit" class="bouton bouton--rouge" data-attente="Retrait en cours…">Retirer définitivement</button>
+        </div>
+      </dialog>
+    </form>
+    {% else %}
+    <p class="vide">Ce projet ne contient pas encore d'images.</p>
+    {% endif %}
+  </div>
+</section>
+
+<div class="page actions actions--centre">
+  {{ ui.bouton("Retour au projet", href=url_for('project.accueil_projet'), variante="noir") }}
+</div>
+{% endblock %}

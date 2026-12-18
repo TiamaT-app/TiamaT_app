@@ -214,3 +214,125 @@ def test_suppression_refusee_ne_touche_pas_label_studio(client, espace_projets, 
     suppression_ls = mocker.patch.object(project_route, "delete_ls_projects")
     client.post("/suppression_projet")
     suppression_ls.assert_not_called()
+
+# --- Gestion des images du corpus -------------------------------------------------------------------
+
+@pytest.fixture
+def corpus(espace_projets, monkeypatch):
+    """Projet courant « manuscrits » avec trois images, f1.jpg annotée. Label Studio est simulé lancé."""
+    from PIL import Image
+    import app.services.ground_truth_service as ground_truth_service
+
+    dossier = create_project_structure("manuscrits")
+    images = dossier / "image_inputs" / "ground_truth_images"
+    for nom in ["f2.jpg", "f1.jpg", "f3.tif"]:
+        Image.new("RGB", (40, 30)).save(images / nom)
+    (dossier / "annotations" / "ground_truth" / "1").write_text(json.dumps(
+        {"id": 1, "result": [], "task": {"data": {"image": "/data/local-files/?d=projects/manuscrits/"
+                                                            "image_inputs/ground_truth_images/f1.jpg"}}}))
+    definir_projet_courant(espace_projets, "manuscrits")
+    monkeypatch.setattr(ground_truth_service, "delete_ls_tasks", lambda projet, noms: len(noms))
+    return images
+
+
+def test_lien_vers_la_gestion_des_images_sous_l_envoi(client, corpus):
+    page = client.get("/accueil_projet").get_data(as_text=True)
+    assert 'href="/gestion_images"' in page
+    # L'aperçu passe aussi par les vignettes : les .tif s'affichent
+    assert "/vignettes/manuscrits/" in page
+    assert 'loading="lazy"' in page
+
+
+def test_pas_de_lien_sans_images(client, espace_projets):
+    create_project_structure("manuscrits")
+    definir_projet_courant(espace_projets, "manuscrits")
+    assert 'href="/gestion_images"' not in client.get("/accueil_projet").get_data(as_text=True)
+
+
+def test_page_de_gestion_affiche_toutes_les_images_triees(client, corpus):
+    page = client.get("/gestion_images").get_data(as_text=True)
+
+    positions = [page.index(f'value="{nom}"') for nom in ["f1.jpg", "f2.jpg", "f3.tif"]]
+    assert positions == sorted(positions)
+    assert "3 images, dont 1 annotée" in page
+    assert page.count("data-annotee") == 1
+    assert page.count('loading="lazy"') == 3
+
+
+def test_page_de_gestion_sans_projet_courant(client, espace_projets):
+    reponse = client.get("/gestion_images")
+    assert reponse.status_code == 302
+    assert reponse.headers["Location"] == "/"
+
+
+def test_vignette_servie_en_jpeg(client, corpus):
+    reponse = client.get("/vignettes/manuscrits/f3.tif")
+    assert reponse.status_code == 200
+    assert reponse.mimetype == "image/jpeg"
+
+
+@pytest.mark.parametrize("url", [
+    "/vignettes/manuscrits/absente.jpg",
+    "/vignettes/manuscrits/..%2F..%2Fconfig.json",
+    "/vignettes/manuscrits/.cache.jpg",
+    "/vignettes/inconnu/f1.jpg",
+    "/vignettes/manuscrits/manuscrits_data.csv",
+])
+def test_vignette_refusee(client, corpus, url):
+    assert client.get(url).status_code == 404
+
+
+def test_retirer_la_selection(client, corpus):
+    reponse = client.post("/retirer_images", data={"projet": "manuscrits", "images": ["f1.jpg", "f3.tif"]},
+                          follow_redirects=True)
+
+    page = reponse.get_data(as_text=True)
+    assert "2 images retirées du projet, avec 1 annotation." in page
+    assert sorted(f.name for f in corpus.iterdir()) == ["f2.jpg"]
+    assert not any((corpus.parents[1] / "annotations" / "ground_truth").iterdir())
+
+
+def test_retrait_refuse_si_le_projet_courant_a_change(client, corpus, espace_projets):
+    create_project_structure("incunables")
+    definir_projet_courant(espace_projets, "incunables")
+
+    reponse = client.post("/retirer_images", data={"projet": "manuscrits", "images": ["f1.jpg"]},
+                          follow_redirects=True)
+
+    assert "aucune image n&#39;a été retirée" in reponse.get_data(as_text=True)
+    assert len(list(corpus.iterdir())) == 3
+
+
+def test_retrait_sans_selection(client, corpus):
+    reponse = client.post("/retirer_images", data={"projet": "manuscrits"}, follow_redirects=True)
+    assert "Aucune image sélectionnée." in reponse.get_data(as_text=True)
+    assert len(list(corpus.iterdir())) == 3
+
+
+def test_retrait_avec_label_studio_ferme(client, corpus, monkeypatch):
+    import app.services.ground_truth_service as ground_truth_service
+
+    def ferme(projet, noms):
+        raise RuntimeError("Label Studio n'est pas lancé")
+    monkeypatch.setattr(ground_truth_service, "delete_ls_tasks", ferme)
+
+    page = client.post("/retirer_images", data={"projet": "manuscrits", "images": ["f2.jpg"]},
+                       follow_redirects=True).get_data(as_text=True)
+
+    assert "1 image retirée du projet." in page
+    assert "Label Studio n&#39;est pas ouvert" in page
+    assert "prochain lancement de l&#39;annotation" in page
+
+
+def test_retrait_uniquement_en_post(client, corpus):
+    assert client.get("/retirer_images?projet=manuscrits&images=f1.jpg").status_code == 405
+    assert len(list(corpus.iterdir())) == 3
+
+
+def test_retrait_refuse_sans_jeton_csrf(app, client, corpus):
+    app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        client.post("/retirer_images", data={"projet": "manuscrits", "images": ["f1.jpg"]})
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = False
+    assert len(list(corpus.iterdir())) == 3
